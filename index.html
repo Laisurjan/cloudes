@@ -928,6 +928,11 @@ const DAY = 86400000;
 const TTL_DAYS = 90; // 90 days TTL
 const withTTL = obj => ({ ...obj, expireAt: new Date(Date.now() + TTL_DAYS * DAY) });
 
+// 跳脫：資料庫來的文字（學生回覆、姓名、題目）一律先過 esc() 才能放進 innerHTML，否則別人送出的 <script> 會在老師的畫面上執行
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 放進 onclick="fn(...)" 的參數：先轉成 JS 字串常值，再做 HTML 跳脫
+const jsq = v => esc(JSON.stringify(String(v ?? '')));
+
 function toast(msg, duration = 2000) {
   const el = document.createElement('div');
   el.className = 'toast';
@@ -982,8 +987,8 @@ function renderAuthUI() {
   if (currentUser) {
     area.innerHTML = `
       <div class="user-info">
-        <img src="${currentUser.photoURL || ''}" alt="">
-        <span>${currentUser.email}</span>
+        <img src="${esc(currentUser.photoURL || '')}" alt="">
+        <span>${esc(currentUser.email)}</span>
         ${isAdmin ? '<span class="badge badge-success">管理員</span>' : ''}
       </div>
       <button class="btn btn-sm" onclick="logout()">登出</button>
@@ -1074,7 +1079,7 @@ async function loadSets() {
       noSets.classList.add('hidden');
       grid.innerHTML = sets.map(s => `
         <div class="set-card" onclick="goto('#/set/${s.id}')">
-          <div class="set-card-title">${s.name || '未命名題庫'}</div>
+          <div class="set-card-title">${esc(s.name || '未命名題庫')}</div>
           <div class="set-card-meta">
             ${s.questionCount || 0} 題 ·
             ${s.updatedAt ? new Date(s.updatedAt.toDate()).toLocaleDateString() : ''}
@@ -1201,12 +1206,12 @@ async function loadSetDetail(setId) {
         <div class="card">
           <div class="row" style="justify-content:space-between;">
             <div>
-              <strong>${i + 1}. ${q.prompt || '未命名題目'}</strong>
+              <strong>${i + 1}. ${esc(q.prompt || '未命名題目')}</strong>
               <div class="muted mt-2">
-                <span class="badge">${typeLabels[q.type] || q.type}</span>
-                ${q.type === 'poll' && q.options ? `選項：${q.options.join('、')}` : ''}
+                <span class="badge">${esc(typeLabels[q.type] || q.type)}</span>
+                ${q.type === 'poll' && q.options ? `選項：${esc(q.options.join('、'))}` : ''}
                 ${q.type === 'poll' && q.multiSelect ? '<span class="badge">多選</span>' : ''}
-                ${q.type === 'rank' && q.rankItems ? `項目：${q.rankItems.join('、')}` : ''}
+                ${q.type === 'rank' && q.rankItems ? `項目：${esc(q.rankItems.join('、'))}` : ''}
                 ${reqLabels.length > 0 ? `<span class="badge">需填：${reqLabels.join('、')}</span>` : ''}
               </div>
             </div>
@@ -1432,7 +1437,7 @@ async function editQuestion(qid) {
 
     content.innerHTML = `
       <h3 style="margin-top:0;">編輯題目</h3>
-      <input class="input mb-2" id="edit-q-prompt" placeholder="題目內容" value="${(q.prompt || '').replace(/"/g, '&quot;')}">
+      <input class="input mb-2" id="edit-q-prompt" placeholder="題目內容" value="${esc(q.prompt || '')}">
 
       <div class="row mb-2" style="flex-wrap:wrap;">
         <label><input type="radio" name="edit-q-type" value="qa" ${q.type === 'qa' ? 'checked' : ''}> 問答（可按讚）</label>
@@ -1443,14 +1448,14 @@ async function editQuestion(qid) {
       </div>
 
       <div id="edit-poll-options-area" class="${q.type === 'poll' ? '' : 'hidden'}">
-        <textarea class="input mb-2" id="edit-q-options" rows="3" placeholder="投票選項（每行一個）">${(q.options || []).join('\n')}</textarea>
+        <textarea class="input mb-2" id="edit-q-options" rows="3" placeholder="投票選項（每行一個）">${esc((q.options || []).join('\n'))}</textarea>
         <div class="row mb-2">
           <label><input type="checkbox" id="edit-q-multi" ${q.multiSelect ? 'checked' : ''}> 允許多選</label>
         </div>
       </div>
 
       <div id="edit-rank-options-area" class="${q.type === 'rank' ? '' : 'hidden'}">
-        <textarea class="input mb-2" id="edit-q-rank-items" rows="3" placeholder="排序項目（每行一個）">${(q.rankItems || []).join('\n')}</textarea>
+        <textarea class="input mb-2" id="edit-q-rank-items" rows="3" placeholder="排序項目（每行一個）">${esc((q.rankItems || []).join('\n'))}</textarea>
       </div>
 
       <div class="card mb-2" style="padding:12px;background:var(--bg);">
@@ -1598,8 +1603,8 @@ function loadDisplayQuestions() {
       list.innerHTML = questions.map(q => `
         <div class="q-item ${displayCurrentQId === q.id ? 'active' : ''}"
              data-id="${q.id}" onclick="selectDisplayQuestion('${q.id}')">
-          ${q.prompt || '未命名題目'}
-          <span class="badge">${typeLabels[q.type] || q.type}</span>
+          ${esc(q.prompt || '未命名題目')}
+          <span class="badge">${esc(typeLabels[q.type] || q.type)}</span>
         </div>
       `).join('');
 
@@ -1668,21 +1673,21 @@ function renderQA(qid, container) {
         if (data.class) infoTags.push(data.class);
         if (data.seat) infoTags.push(data.seat);
         if (data.name) infoTags.push(data.name);
-        const infoStr = infoTags.length > 0 ? `<span class="badge" style="margin-right:8px;">${infoTags.join(' ')}</span>` : '';
+        const infoStr = infoTags.length > 0 ? `<span class="badge" style="margin-right:8px;">${esc(infoTags.join(' '))}</span>` : '';
         const upvotes = data.upvotes || 0;
 
         return `
           <div class="qa-card ${data.flagged ? 'flagged' : ''}" style="align-items:flex-start;">
-            <div class="upvote-box" onclick="toggleUpvote('${qid}', '${id}')">
+            <div class="upvote-box" onclick="toggleUpvote(${jsq(qid)}, ${jsq(id)})">
               <span class="upvote-icon">👍</span>
-              <span class="upvote-count">${upvotes}</span>
+              <span class="upvote-count">${Number(upvotes) || 0}</span>
             </div>
             <div class="flex-1">
-              ${infoStr}${data.text || ''}
+              ${infoStr}${esc(data.text || '')}
             </div>
             <div class="row admin-only">
-              <button class="btn btn-sm" onclick="toggleResponseHidden('${qid}', '${id}', ${!data.hidden})">${data.hidden ? '顯示' : '隱藏'}</button>
-              <button class="btn btn-sm btn-danger" onclick="deleteResponse('${qid}', '${id}')">刪除</button>
+              <button class="btn btn-sm" onclick="toggleResponseHidden(${jsq(qid)}, ${jsq(id)}, ${!data.hidden})">${data.hidden ? '顯示' : '隱藏'}</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteResponse(${jsq(qid)}, ${jsq(id)})">刪除</button>
             </div>
           </div>
         `;
@@ -1718,7 +1723,7 @@ function renderCloud(qid, container) {
 
       container.innerHTML = arr.map(([word, freq]) => {
         const size = 20 + Math.pow((freq - min) / (max - min || 1), 0.7) * 100;
-        return `<span style="font-size:${size}px;color:${colorOf(word)}">${word}</span>`;
+        return `<span style="font-size:${size}px;color:${colorOf(word)}">${esc(word)}</span>`;
       }).join('');
     });
 }
@@ -1755,7 +1760,7 @@ function renderPoll(qid, options, container) {
         return `
           <div class="poll-bar">
             <div class="poll-bar-inner" style="width:${pct}%;background:${pollColors[i % pollColors.length]}">
-              ${opt}: ${count} (${pct}%)
+              ${esc(opt)}: ${count} (${pct}%)
             </div>
           </div>
         `;
@@ -1853,7 +1858,7 @@ function renderRank(qid, rankItems, container) {
           ${results.map((r, i) => `
             <div class="rank-item">
               <span class="rank-position">${i + 1}</span>
-              <span class="rank-name">${r.item}</span>
+              <span class="rank-name">${esc(r.item)}</span>
               <span class="rank-avg">平均 ${r.avgRank.toFixed(1)} 名</span>
             </div>
           `).join('')}
@@ -2033,7 +2038,7 @@ function renderJoinInput(qid, q) {
   if (q.type === 'qa' || q.type === 'cloud') {
     area.innerHTML = `
       ${infoFields}
-      <textarea class="input" id="join-text" rows="3" placeholder="${q.type === 'cloud' ? '輸入詞語（可用逗號分隔多個）' : '輸入你的回答'}"></textarea>
+      <textarea class="input" id="join-text" rows="3" maxlength="1000" placeholder="${q.type === 'cloud' ? '輸入詞語（可用逗號分隔多個）' : '輸入你的回答'}"></textarea>
       <button class="btn btn-primary mt-2" onclick="submitText('${qid}')">送出</button>
     `;
   } else if (q.type === 'poll') {
@@ -2041,7 +2046,7 @@ function renderJoinInput(qid, q) {
     const voted = localStorage.getItem(lockKey);
 
     if (voted) {
-      area.innerHTML = `<div class="badge badge-success">已投票：${voted}</div>`;
+      area.innerHTML = `<div class="badge badge-success">已投票：${esc(voted)}</div>`;
       return;
     }
 
@@ -2054,8 +2059,8 @@ function renderJoinInput(qid, q) {
         <div style="margin-bottom:12px;">
           ${(q.options || []).map(opt => `
             <label class="row" style="padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;margin:6px 0;cursor:pointer;">
-              <input type="checkbox" class="poll-check" value="${opt}">
-              <span style="margin-left:8px;">${opt}</span>
+              <input type="checkbox" class="poll-check" value="${esc(opt)}">
+              <span style="margin-left:8px;">${esc(opt)}</span>
             </label>
           `).join('')}
         </div>
@@ -2067,7 +2072,7 @@ function renderJoinInput(qid, q) {
         ${infoFields}
         <div class="row" style="flex-wrap:wrap;gap:10px;">
           ${(q.options || []).map(opt => `
-            <button class="btn" onclick="submitVote('${qid}', '${opt}')">${opt}</button>
+            <button class="btn" onclick="submitVote(${jsq(qid)}, ${jsq(opt)})">${esc(opt)}</button>
           `).join('')}
         </div>
       `;
@@ -2110,10 +2115,10 @@ function renderJoinInput(qid, q) {
       <div class="muted mb-2">拖曳排序（最重要的放最上面）</div>
       <ul class="rank-drag-list" id="rank-list">
         ${items.map((item, i) => `
-          <li class="rank-drag-item" draggable="true" data-item="${item}">
+          <li class="rank-drag-item" draggable="true" data-item="${esc(item)}">
             <span class="rank-drag-handle">☰</span>
             <span class="rank-drag-num">${i + 1}</span>
-            <span class="flex-1">${item}</span>
+            <span class="flex-1">${esc(item)}</span>
           </li>
         `).join('')}
       </ul>
@@ -2193,7 +2198,7 @@ async function submitVote(qid, option) {
       }));
 
     localStorage.setItem(lockKey, option);
-    $('#join-input-area').innerHTML = `<div class="badge badge-success">已投票：${option}</div>`;
+    $('#join-input-area').innerHTML = `<div class="badge badge-success">已投票：${esc(option)}</div>`;
   } catch (e) {
     alert('投票失敗：' + e.message);
   }
@@ -2221,7 +2226,7 @@ async function submitMultiVote(qid) {
       }));
 
     localStorage.setItem(lockKey, checked.join(', '));
-    $('#join-input-area').innerHTML = `<div class="badge badge-success">已投票：${checked.join(', ')}</div>`;
+    $('#join-input-area').innerHTML = `<div class="badge badge-success">已投票：${esc(checked.join(', '))}</div>`;
   } catch (e) {
     alert('投票失敗：' + e.message);
   }
@@ -2588,7 +2593,7 @@ function handleImportFile(event) {
             <div class="row" style="padding:6px 0;border-bottom:1px solid var(--border);">
               <span class="badge">${i + 1}</span>
               <span class="badge">${typeNames[q.type]}</span>
-              <span style="flex:1;">${q.prompt.slice(0, 40)}${q.prompt.length > 40 ? '...' : ''}</span>
+              <span style="flex:1;">${esc(q.prompt.slice(0, 40))}${q.prompt.length > 40 ? '...' : ''}</span>
             </div>
           `).join('')}
         </div>

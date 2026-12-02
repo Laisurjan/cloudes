@@ -1,51 +1,52 @@
 rules_version = '2';
+// 即時互動平台（cloudes，Firebase 專案 ai-test-ac0b6）
+// 115/12/02 資安檢查後收緊：學生回覆只能在題庫「開放作答」時新增，欄位與長度都有上限，不能自訂文件編號。
+// 與 index.html 的 submitText／submitVote／submitMultiVote／submitScale／submitRank 寫入的欄位成對，改一邊要改另一邊。
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // 管理員帳號驗證
+    // 管理員：學校 Google 帳號，信箱必須已驗證
     function isAdmin() {
       return request.auth != null
-          && request.auth.token.email == "walala@hlbh.hlc.edu.tw";
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == "walala@hlbh.hlc.edu.tw";
     }
 
-    // 題庫集合
     match /questionSets/{setId} {
-      // 任何人可讀取
       allow read: if true;
-      // 只有管理員可以建立、修改、刪除
       allow create, update, delete: if isAdmin();
 
-      // 題目子集合
       match /questions/{qid} {
         allow read: if true;
         allow create, update, delete: if isAdmin();
 
-        // 回覆子集合
         match /responses/{rid} {
-          // 任何人可讀取
+          // 短字串欄位（姓名、座號、班級）
+          function short(d, k) {
+            return d.get(k, '') is string && d.get(k, '').size() <= 20;
+          }
+          function validResponse() {
+            let d = request.resource.data;
+            return d.keys().hasOnly(['text', 'option', 'options', 'score', 'ranking', 'name', 'seat', 'class', 'ts', 'expireAt'])
+              && d.keys().hasAll(['ts', 'expireAt'])
+              && d.ts == request.time
+              && d.expireAt is timestamp
+              && d.get('text', '') is string && d.get('text', '').size() <= 1000
+              && d.get('option', '') is string && d.get('option', '').size() <= 200
+              && d.get('options', []) is list && d.get('options', []).size() <= 30
+              && d.get('ranking', []) is list && d.get('ranking', []).size() <= 30
+              && (!('score' in d) || (d.score is number && d.score >= 1 && d.score <= 10))
+              && short(d, 'name') && short(d, 'seat') && short(d, 'class');
+          }
+          // 投影畫面不需登入（學生也能看同學的回覆），所以維持公開可讀
           allow read: if true;
-          // 任何人可以提交回覆（學生作答）
-          allow create: if true;
-          // 只有管理員可以修改或刪除回覆
+          // 只有題庫開放作答時能送出；文件編號必須是系統自動產生的 20 碼
+          allow create: if rid.matches('^[A-Za-z0-9]{20}$')
+            && get(/databases/$(database)/documents/questionSets/$(setId)).data.isOpen == true
+            && validResponse();
+          // 隱藏、按讚、刪除只有管理員
           allow update, delete: if isAdmin();
         }
-      }
-    }
-
-    // 舊版資料相容（如果有的話）
-    match /rooms/{roomId} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
-
-    match /questions/{qid} {
-      allow read: if true;
-      allow write: if isAdmin();
-
-      match /responses/{rid} {
-        allow read: if true;
-        allow create: if true;
-        allow update, delete: if isAdmin();
       }
     }
   }
